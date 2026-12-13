@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>CIE Mobile-First Portal V88.2.12 - Odd Even Semester Type</title>
+  <title>CIE Mobile-First Portal V88.3.0 - AU Revised CIA 70 to 30</title>
   <meta name="theme-color" content="#123c7c" />
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION_QUERY = "88212";
+      var APP_VERSION_QUERY = "88300";
       try {
         var search = window.location.search || "";
         if (search.indexOf("v=" + APP_VERSION_QUERY) === -1 && search.indexOf("nofresh=1") === -1) {
@@ -1379,6 +1379,11 @@
       }
     }
 
+
+    /* AU Revised CIA: only remove old Seminar and Attendance columns for the 70-mark scheme. */
+    #marksTable.hide-legacy-cie th.legacy-cie-col,
+    #marksTable.hide-legacy-cie td.legacy-cie-col { display: none !important; }
+
   </style>
 </head>
 <body>
@@ -1465,11 +1470,11 @@
                   <th class="sticky-name">Student</th>
                   <th class="theory-col">Mid 1<br><small id="hMid1">20</small></th>
                   <th class="theory-col">Mid 2<br><small id="hMid2">15</small></th>
-                  <th class="theory-col">Total<br><small>35</small></th>
+                  <th class="theory-col">Total<br><small id="hMidTotal">35</small></th>
                   <th class="theory-col">Assign<br><small id="hAssign">5</small></th>
-                  <th class="theory-col">Seminar<br><small id="hSeminar">5</small></th>
-                  <th class="theory-col">Attendance<br><small id="hAttendance">5</small></th>
-                  <th class="theory-col">Total IA<br><small>50</small></th>
+                  <th class="theory-col legacy-cie-col">Seminar<br><small id="hSeminar">5</small></th>
+                  <th class="theory-col legacy-cie-col">Attendance<br><small id="hAttendance">5</small></th>
+                  <th class="theory-col">Total IA<br><small id="hInternalRaw">50</small></th>
                   <th class="theory-col">Scale<br><small id="hScale">30</small></th>
                   <th class="theory-col">SEE Grade</th>
                   <th class="theory-col">SEE<br><small id="hSee">70</small></th>
@@ -1582,7 +1587,7 @@
 
   <script>
     const API_BASE = "https://script.google.com/macros/s/AKfycbwKSjV6K7wTSqcY1VCnE1szl1PDc9OFHb4fxgwkCTpIp-Ycovmg56qVLXjiNk9T6T0G/exec";
-    const APP_VERSION = "V88.2.12-ODD-EVEN-SEMESTER-TYPE";
+    const APP_VERSION = "V88.3.0-AU-REVISED-CIA-70-TO-30";
 
     (function stabilizeAndroidChrome() {
       // Android Chrome normal mode can keep old GitHub Pages HTML/site data.
@@ -2150,12 +2155,27 @@
       return [...document.querySelectorAll('.mark-input')].some(input => !validateMarkInput(input, false));
     }
 
+    function isRevised70() {
+      const c = state.courseSettings || selectedPaper() || {};
+      const pattern = String(c.assessmentPattern || c.ciaPattern || '').replace(/[\s_-]/g, '').toLowerCase();
+      return pattern === 'au70' || pattern === 'revised70' || pattern === '70to30' ||
+        (Number(c.maxMid1) === 30 && Number(c.maxMid2) === 30 && Number(c.maxAssignment) === 10);
+    }
+
+    function requiredInternalFields() {
+      return isRevised70()
+        ? ['mid1', 'mid2', 'assignments']
+        : ['mid1', 'mid2', 'assignments', 'seminar', 'attendance'];
+    }
+
+    function ciaRawMaximum() { return isRevised70() ? 70 : 50; }
+
     function orderedEntryControls() {
       const controls = [];
       const mode = getMode();
       document.querySelectorAll('#marksBody tr').forEach(row => {
         if (mode.hasTheory) {
-          ['mid1', 'mid2', 'assignments', 'seminar', 'attendance'].forEach(field => {
+          requiredInternalFields().forEach(field => {
             const item = row.querySelector(`[data-field="${field}"]`);
             if (item) controls.push(item);
           });
@@ -2958,6 +2978,8 @@
     function updateHeaderMax() {
       const c = state.courseSettings || {};
       document.getElementById('hMid1').textContent = c.maxMid1 || 20;
+      document.getElementById('hMidTotal').textContent = (Number(c.maxMid1 || 20) + Number(c.maxMid2 || 15));
+      document.getElementById('hInternalRaw').textContent = ciaRawMaximum();
       document.getElementById('hMid2').textContent = c.maxMid2 || 15;
       document.getElementById('hAssign').textContent = c.maxAssignment || 5;
       document.getElementById('hSeminar').textContent = c.maxSeminar || 5;
@@ -2967,13 +2989,14 @@
       document.getElementById('hPractical').textContent = c.practicalMax || 50;
       el.scaleMax.textContent = c.scaleDownTo || 30;
       el.totalMax.textContent = c.totalMax || 100;
-      el.paperModeChip.textContent = c.paperType || 'Fast Entry Mode';
+      el.paperModeChip.textContent = (c.paperType || 'Fast Entry Mode') + (isRevised70() ? ' · AU CIA 70 → 30' : ' · CIA 50 → 30');
     }
 
     function applyPaperTypeVisibility() {
       const mode = getMode();
       if (el.marksTable) {
         el.marksTable.classList.toggle('hide-practical', !mode.hasPractical);
+        el.marksTable.classList.toggle('hide-legacy-cie', isRevised70());
         el.marksTable.classList.toggle('hide-theory', !mode.hasTheory);
 
         // V88.2.7: direct display control prevents practical result cells
@@ -3003,8 +3026,8 @@
             ${inputCell(index, 'mid2', state.courseSettings.maxMid2 || 15, m.mid2, 'theory-col')}
             <td class="total-cell theory-col" data-total="midTotal">0</td>
             ${inputCell(index, 'assignments', state.courseSettings.maxAssignment || 5, m.assignments, 'theory-col')}
-            ${inputCell(index, 'seminar', state.courseSettings.maxSeminar || 5, m.seminar, 'theory-col')}
-            ${inputCell(index, 'attendance', state.courseSettings.maxAttendance || 5, m.attendance, 'theory-col')}
+            ${isRevised70() ? '<td class="theory-col legacy-cie-col"></td>' : inputCell(index, 'seminar', state.courseSettings.maxSeminar || 5, m.seminar, 'theory-col legacy-cie-col')}
+            ${isRevised70() ? '<td class="theory-col legacy-cie-col"></td>' : inputCell(index, 'attendance', state.courseSettings.maxAttendance || 5, m.attendance, 'theory-col legacy-cie-col')}
             <td class="total-cell theory-col" data-total="internalTotal">0</td>
             <td class="total-cell theory-col" data-total="scale">0</td>
             <td class="theory-col">${gradeSelect(m.seeTheory || '')}</td>
@@ -3099,8 +3122,8 @@
       };
 
       const midTotal = get('mid1') + get('mid2');
-      const internalTotal = midTotal + get('assignments') + get('seminar') + get('attendance');
-      const scale = Math.round(internalTotal * Number(c.scaleDownTo || 30) / 50);
+      const internalTotal = midTotal + get('assignments') + (isRevised70() ? 0 : get('seminar') + get('attendance'));
+      const scale = Math.round(internalTotal * Number(c.scaleDownTo || 30) / ciaRawMaximum());
       const grade = row.querySelector('[data-field="seeTheory"]').value;
       const see = gradeToMarks(grade);
       const grand = Math.round(scale + see);
@@ -3134,7 +3157,7 @@
       const rows = [...document.querySelectorAll('#marksBody tr')];
       let completed = 0;
       rows.forEach(row => {
-        const internalOk = !mode.hasTheory || ['mid1','mid2','assignments','seminar','attendance'].every(f => {
+        const internalOk = !mode.hasTheory || requiredInternalFields().every(f => {
           const item = row.querySelector(`[data-field="${f}"]`);
           return item && item.value !== '' && !item.classList.contains('input-error');
         });
@@ -3168,11 +3191,13 @@
         submittedBy: el.facultyName.value.trim(),
         submissionStatus: status,
         max: {
+          assessmentPattern: isRevised70() ? 'AU_70' : 'Legacy50',
+          internalRawMax: ciaRawMaximum(),
           maxMid1: c.maxMid1 || 20,
           maxMid2: c.maxMid2 || 15,
           maxAssignment: c.maxAssignment || 5,
-          maxSeminar: c.maxSeminar || 5,
-          maxAttendance: c.maxAttendance || 5,
+          maxSeminar: isRevised70() ? 0 : (c.maxSeminar || 5),
+          maxAttendance: isRevised70() ? 0 : (c.maxAttendance || 5),
           scaleDownTo: c.scaleDownTo || 30,
           seeMax: c.seeMax || 70,
           practicalMax: c.practicalMax || 50,
@@ -3214,7 +3239,7 @@
         const row = document.querySelector(`tr[data-row="${i}"]`);
         const reg = state.students[i].universityRegisterNo;
         if (mode.hasTheory) {
-          for (const f of ['mid1','mid2','assignments','seminar','attendance']) {
+          for (const f of requiredInternalFields()) {
             const item = row.querySelector(`[data-field="${f}"]`);
             if (!item || item.value === '') throw new Error('Please complete required marks entry for ' + reg);
             if (!validateMarkInput(item, false)) throw new Error(`${fieldLabel(f)} cannot be more than ${item.dataset.max} for ${reg}`);
